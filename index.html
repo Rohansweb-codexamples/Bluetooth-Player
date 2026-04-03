@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Device Bluetooth Audio Hub</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .device-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .device-card:hover {
+            transform: translateY(-2px);
+        }
+        .range-slider::-webkit-slider-runnable-track {
+            background: #334155;
+            height: 6px;
+            border-radius: 3px;
+        }
+        .range-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px;
+            width: 18px;
+            background: #3b82f6;
+            border-radius: 50%;
+            margin-top: -6px;
+            cursor: pointer;
+            border: 2px solid #0f172a;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+
+    <div class="max-w-5xl mx-auto p-6">
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row md:items-center justify-between mb-10 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">
+                    BlueStream Hub
+                </h1>
+                <p class="text-slate-400 text-sm mt-1 font-medium">Multi-Channel Audio Routing (Up to 10 Devices)</p>
+            </div>
+            
+            <div class="flex gap-3">
+                <button id="addVirtualBtn" class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-5 py-2.5 rounded-full font-medium transition-all border border-slate-700">
+                    Add Channel Slot
+                </button>
+                <button id="scanBtn" class="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-6 py-2.5 rounded-full font-medium transition-all shadow-lg shadow-blue-900/20">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 7L7 17"/></svg>
+                    Pair Bluetooth
+                </button>
+            </div>
+        </header>
+
+        <!-- Global Controls -->
+        <section id="globalControls" class="bg-slate-900 border border-slate-800 rounded-3xl p-8 mb-8 hidden shadow-2xl">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-xl font-bold flex items-center gap-3">
+                    <span class="relative flex h-3 w-3">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-3 w-3 bg-blue-500"></span>
+                    </span>
+                    Global Broadcast Mode
+                </h2>
+                <div class="px-3 py-1 bg-slate-800 rounded-full text-[10px] font-bold text-slate-400 uppercase tracking-widest border border-slate-700">
+                    Sync Active
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div class="lg:col-span-4 flex items-center gap-5">
+                    <button id="globalPlay" class="w-16 h-16 bg-white text-slate-900 rounded-2xl flex items-center justify-center hover:scale-105 transition-all shadow-xl">
+                        <svg id="globalIcon" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                    </button>
+                    <div class="flex-grow min-w-0">
+                        <p class="text-sm font-bold text-slate-200">Broadcast Source</p>
+                        <input type="file" id="masterFile" accept="audio/*" class="text-xs text-slate-500 mt-2 block w-full">
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 px-2">
+                    <div class="flex justify-between mb-2">
+                        <label class="text-xs font-bold text-slate-500 uppercase">Master Volume</label>
+                        <span id="masterVolText" class="text-xs font-mono text-blue-400">50%</span>
+                    </div>
+                    <input type="range" id="masterVolume" class="w-full range-slider appearance-none bg-transparent" min="0" max="1" step="0.01" value="0.5">
+                </div>
+
+                <div class="lg:col-span-3 flex justify-end">
+                    <button id="stopAll" class="text-xs font-bold text-slate-400 hover:text-red-400 transition-colors uppercase tracking-widest">
+                        Clear All Slots
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Device Grid -->
+        <div id="deviceGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Placeholder when empty -->
+            <div id="emptyState" class="col-span-full py-24 text-center border-2 border-dashed border-slate-800 rounded-[2.5rem]">
+                <div class="w-20 h-20 bg-slate-900 rounded-3xl flex items-center justify-center mx-auto mb-6 border border-slate-800">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-slate-600"><path d="M12 20v-8m0 0V4m0 8h8m-8 0H4"/></svg>
+                </div>
+                <h3 class="text-slate-300 text-xl font-bold">No active channels</h3>
+                <p class="text-slate-500 text-sm mt-2 max-w-xs mx-auto">Add up to 10 device slots to begin multi-track routing.</p>
+            </div>
+        </div>
+
+        <div class="mt-12 p-6 bg-blue-900/10 border border-blue-900/30 rounded-2xl text-xs text-blue-300/60 leading-relaxed">
+            <p><strong>Capacity Info:</strong> This interface is locked to a maximum of 10 concurrent audio streams. Each stream can be routed to a unique Bluetooth destination if your OS supports multi-output, or can be mixed locally into a single immersive stream.</p>
+        </div>
+    </div>
+
+    <script>
+        let connectedDevices = [];
+        const MAX_DEVICES = 10;
+        let audioCtx = null;
+        let masterGain = null;
+        let masterPlaying = false;
+        
+        const scanBtn = document.getElementById('scanBtn');
+        const addVirtualBtn = document.getElementById('addVirtualBtn');
+        const deviceGrid = document.getElementById('deviceGrid');
+        const emptyState = document.getElementById('emptyState');
+        const globalControls = document.getElementById('globalControls');
+        const masterVolume = document.getElementById('masterVolume');
+        const masterFile = document.getElementById('masterFile');
+        const masterVolText = document.getElementById('masterVolText');
+        const globalPlayBtn = document.getElementById('globalPlay');
+        const globalIcon = document.getElementById('globalIcon');
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                masterGain = audioCtx.createGain();
+                masterGain.gain.value = 0.5;
+                masterGain.connect(audioCtx.destination);
+            }
+        }
+
+        async function createDevice(isBluetooth = false) {
+            initAudio();
+            
+            if (connectedDevices.length >= MAX_DEVICES) {
+                showToast("Maximum limit of 10 devices reached.");
+                return;
+            }
+
+            let name = `Audio Slot ${connectedDevices.length + 1}`;
+            let rawDevice = null;
+
+            if (isBluetooth) {
+                try {
+                    rawDevice = await navigator.bluetooth.requestDevice({
+                        acceptAllDevices: true,
+                        optionalServices: ['generic_access']
+                    });
+                    name = rawDevice.name || "BT Speaker";
+                } catch (e) {
+                    showToast("Bluetooth restricted. Adding virtual channel.");
+                    isBluetooth = false;
+                }
+            }
+
+            const deviceId = `dev-${Date.now()}`;
+            const gainNode = audioCtx.createGain();
+            gainNode.gain.value = 0.5;
+            gainNode.connect(masterGain);
+
+            const device = {
+                id: deviceId,
+                name: name,
+                isBluetooth: isBluetooth,
+                volume: 0.5,
+                playing: false,
+                audioSource: null,
+                gainNode: gainNode,
+                sourceFile: null,
+                fileName: "No track selected"
+            };
+
+            connectedDevices.push(device);
+            renderDevices();
+        }
+
+        function renderDevices() {
+            if (connectedDevices.length === 0) {
+                emptyState.style.display = 'block';
+                globalControls.classList.add('hidden');
+                deviceGrid.querySelectorAll('.device-card').forEach(c => c.remove());
+                return;
+            }
+
+            emptyState.style.display = 'none';
+            globalControls.classList.remove('hidden');
+            
+            deviceGrid.querySelectorAll('.device-card').forEach(card => card.remove());
+
+            connectedDevices.forEach((device, index) => {
+                const card = document.createElement('div');
+                card.className = "device-card bg-slate-900 border border-slate-800 rounded-[2rem] p-6 flex flex-col gap-6 shadow-xl relative overflow-hidden";
+                
+                if (device.playing) {
+                    const bar = document.createElement('div');
+                    bar.className = "absolute bottom-0 left-0 h-1 bg-blue-500 w-full animate-pulse";
+                    card.appendChild(bar);
+                }
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-slate-800 flex items-center justify-center text-blue-400 border border-slate-700">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v-8m0 0V4m0 8h8m-8 0H4"/></svg>
+                            </div>
+                            <div>
+                                <h4 class="font-bold text-slate-100 truncate w-32">${device.name}</h4>
+                                <p class="text-[10px] text-slate-500 uppercase font-black tracking-tighter">Channel ${index + 1}</p>
+                            </div>
+                        </div>
+                        <button onclick="removeDevice('${device.id}')" class="text-slate-600 hover:text-red-500 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                        </button>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div class="relative group">
+                            <input type="file" onchange="handleFileChange(event, '${device.id}')" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10">
+                            <div class="bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-xs text-slate-400 flex justify-between items-center">
+                                <span class="truncate pr-2">${device.fileName}</span>
+                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-[10px] font-bold text-slate-500 uppercase mb-2">
+                                <span>Volume</span>
+                                <span class="text-blue-400 font-mono">${Math.round(device.volume * 100)}%</span>
+                            </div>
+                            <input type="range" class="w-full range-slider appearance-none bg-transparent" min="0" max="1" step="0.01" value="${device.volume}" oninput="updateDeviceVolume('${device.id}', this.value)">
+                        </div>
+                    </div>
+
+                    <button onclick="toggleDevicePlay('${device.id}')" class="w-full py-3 rounded-xl font-bold text-sm transition-all ${device.playing ? 'bg-slate-800 text-red-400' : 'bg-blue-600 text-white hover:bg-blue-500'}">
+                        ${device.playing ? 'Stop Track' : 'Play Track'}
+                    </button>
+                `;
+                deviceGrid.appendChild(card);
+            });
+        }
+
+        window.removeDevice = (id) => {
+            const d = connectedDevices.find(dev => dev.id === id);
+            if (d?.audioSource) try { d.audioSource.stop(); } catch(e) {}
+            connectedDevices = connectedDevices.filter(dev => dev.id !== id);
+            renderDevices();
+        };
+
+        window.updateDeviceVolume = (id, val) => {
+            const d = connectedDevices.find(dev => dev.id === id);
+            if (d) {
+                d.volume = parseFloat(val);
+                d.gainNode.gain.value = d.volume;
+                renderDevices();
+            }
+        };
+
+        window.handleFileChange = (e, id) => {
+            const file = e.target.files[0];
+            const d = connectedDevices.find(dev => dev.id === id);
+            if (d && file) {
+                d.sourceFile = file;
+                d.fileName = file.name;
+                renderDevices();
+            }
+        };
+
+        window.toggleDevicePlay = async (id) => {
+            initAudio();
+            const d = connectedDevices.find(dev => dev.id === id);
+            if (!d) return;
+
+            if (d.playing) {
+                if (d.audioSource) try { d.audioSource.stop(); } catch(e) {}
+                d.playing = false;
+            } else {
+                if (!d.sourceFile) {
+                    showToast("Choose a file first");
+                    return;
+                }
+                const buffer = await d.sourceFile.arrayBuffer();
+                const audioBuffer = await audioCtx.decodeAudioData(buffer);
+                d.audioSource = audioCtx.createBufferSource();
+                d.audioSource.buffer = audioBuffer;
+                d.audioSource.connect(d.gainNode);
+                d.audioSource.start(0);
+                d.playing = true;
+                d.audioSource.onended = () => { d.playing = false; renderDevices(); };
+            }
+            renderDevices();
+        };
+
+        globalPlayBtn.onclick = async () => {
+            initAudio();
+            const file = masterFile.files[0];
+            if (!file) { showToast("Select master track"); return; }
+
+            if (masterPlaying) {
+                connectedDevices.forEach(d => { if (d.audioSource) try { d.audioSource.stop(); } catch(e) {} d.playing = false; });
+                masterPlaying = false;
+                globalIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+            } else {
+                const buffer = await file.arrayBuffer();
+                const masterBuffer = await audioCtx.decodeAudioData(buffer);
+                connectedDevices.forEach(d => {
+                    const src = audioCtx.createBufferSource();
+                    src.buffer = masterBuffer;
+                    src.connect(d.gainNode);
+                    src.start(0);
+                    d.audioSource = src;
+                    d.playing = true;
+                    src.onended = () => { d.playing = false; renderDevices(); };
+                });
+                masterPlaying = true;
+                globalIcon.innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+            }
+            renderDevices();
+        };
+
+        masterVolume.oninput = (e) => {
+            const v = parseFloat(e.target.value);
+            if (masterGain) masterGain.gain.value = v;
+            masterVolText.innerText = `${Math.round(v * 100)}%`;
+        };
+
+        document.getElementById('stopAll').onclick = () => {
+            connectedDevices.forEach(d => { if (d.audioSource) try { d.audioSource.stop(); } catch(e) {} });
+            connectedDevices = [];
+            renderDevices();
+        };
+
+        function showToast(m) {
+            const t = document.createElement('div');
+            t.className = "fixed bottom-10 left-1/2 -translate-x-1/2 bg-blue-600 text-white px-6 py-3 rounded-full text-xs font-bold shadow-2xl z-50";
+            t.innerText = m;
+            document.body.appendChild(t);
+            setTimeout(() => t.remove(), 2500);
+        }
+
+        scanBtn.onclick = () => createDevice(true);
+        addVirtualBtn.onclick = () => createDevice(false);
+    </script>
+</body>
+</html>
